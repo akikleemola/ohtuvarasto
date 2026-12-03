@@ -1,3 +1,6 @@
+import runpy
+from unittest.mock import patch
+
 import pytest
 
 import app
@@ -118,3 +121,38 @@ def test_virheellinen_maara_ei_muuta_saldoa(client, toiminto, maara):
 
     teksti = vastaus.get_data(as_text=True)
     assert "saldo 10.0" in teksti
+
+
+def test_olematon_varasto_nayttaa_virheilmoituksen(client):
+    vastaus = client.post(
+        "/varastot/999/lisaa",
+        data={"maara": "5"},
+        follow_redirects=True,
+    )
+
+    assert vastaus.status_code == 200
+    assert "Varastoa ei löytynyt." in vastaus.get_data(as_text=True)
+    assert not app.varastot
+
+
+def test_tuntematon_toiminto_ei_muuta_saldoa(client):
+    client.post("/", data={"nimi": "Testivarasto", "tilavuus": "20"})
+    client.post("/varastot/1/lisaa", data={"maara": "10"})
+
+    vastaus = client.post(
+        "/varastot/1/tuntematon",
+        data={"maara": "5"},
+        follow_redirects=True,
+    )
+
+    teksti = vastaus.get_data(as_text=True)
+    assert vastaus.status_code == 200
+    assert "Tuntematon toiminto." in teksti
+    assert "saldo 10.0" in teksti
+
+
+def test_sovellus_kaynnistyy_skriptina():
+    with patch("flask.Flask.run") as kaynnistys:
+        runpy.run_path(app.__file__, run_name="__main__")
+
+    kaynnistys.assert_called_once()
